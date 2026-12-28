@@ -1,0 +1,24 @@
+# Laeuft bei GitHub, wenn veroeffentlichen.sh eine Version in den Zweig "neu" legt: macht daraus den Download fuer die Boards.
+name: Version bereitstellen
+on:
+  push:
+    branches: [neu]
+permissions:
+  contents: write
+jobs:
+  bereitstellen:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          set -euo pipefail
+          git clone -q --depth 1 -b neu "https://github.com/$GH_REPO" .
+          V=$(jq -r .version version.json); D=$(jq -r .datei version.json)
+          [[ $V =~ ^[0-9]{1,4}(\.[0-9]{1,4}){2}$ && $D == "dart-$V-linux-x86_64.tar.xz" ]]
+          echo "$(jq -r .sha256 version.json)  $D" | sha256sum -c
+          # erst alles hochladen, dann sichtbar machen, sonst faende ein Board eine halbe Version
+          gh release create "v$V" --draft --target main --title "Version $V" --notes-file neuigkeiten.txt "$D" version.json installieren.sh LICENSE
+          gh release edit "v$V" --draft=false --latest
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/neu"
